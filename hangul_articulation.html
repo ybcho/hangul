@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>한국어 발음 조음 기관 시뮬레이터 (실사 · X선 투시)</title>
+  <style>
+    :root {
+      --bg: #05080f;
+      --panel: #0c1322;
+      --panel-2: #121c30;
+      --border: #1e2d48;
+      --text: #e8eef7;
+      --muted: #8fa3bf;
+      --accent: #38bdf8;
+      --accent-2: #22d3ee;
+      --warm: #fb923c;
+      --rose: #fb7185;
+      --ok: #34d399;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: radial-gradient(circle at 20% 0%, #0d1729 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+
+    header {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 20px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .title-group h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-group p {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(18, 28, 48, 0.75);
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warm);
+    }
+
+    .status-dot.loaded { background: var(--ok); }
+
+    main.app {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 10px 20px 36px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(320px, 420px);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      main.app { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    /* ── 뷰어 영역 ── */
+    .viewer-toolbar {
+      padding: 12px 14px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .seg-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: #070d18;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: 0.16s ease;
+    }
+
+    .seg button.active {
+      background: var(--accent);
+      color: #03111d;
+    }
+
+    .screen-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #060a10;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .screen-wrap > .custom-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+      pointer-events: none;
+    }
+
+    .screen-wrap > canvas.screen {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* 실제 사진/X선 연결 시 핵심 블렌딩 처리 */
+    .screen-wrap.has-custom { background: #000; }
+    .screen-wrap.has-custom > .custom-img {
+      display: block;
+      object-fit: contain;
+      background: #000;
+    }
+    .screen-wrap.has-custom.mode-xray > .custom-img {
+      filter: contrast(1.06) brightness(1.02);
+    }
+    .screen-wrap.has-custom.mode-xray > canvas.screen {
+      mix-blend-mode: screen;
+      opacity: 0.92;
+    }
+    .screen-wrap.has-custom.mode-photo > canvas.screen {
+      mix-blend-mode: normal;
+      opacity: 0.88;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 10px;
+    }
+
+    .hud-badge {
+      background: rgba(5, 10, 18, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      backdrop-filter: blur(6px);
+      border-radius: 10px;
+      padding: 6px 12px;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .hud-badge .glyph {
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: var(--accent-2);
+    }
+
+    .hud-badge .meta {
+      font-size: 0.78rem;
+      color: var(--text);
+    }
+
+    .hud-mode-tag {
+      background: rgba(5, 10, 18, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .viewer-footer {
+      padding: 12px 16px 14px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      background: #080e1a;
+    }
+
+    @media (max-width: 600px) {
+      .viewer-footer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+
+    .stat .k { font-size: 0.7rem; color: var(--muted); }
+    .stat .v { font-size: 0.85rem; font-weight: 700; margin-top: 2px; color: var(--text); }
+
+    /* ── 우측 컨트롤 패널 ── */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+
+    .tabs button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 12px 8px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: 0.16s ease;
+    }
+
+    .tabs button.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .tab-pane {
+      display: none;
+      padding: 16px;
+      max-height: 760px;
+      overflow-y: auto;
+    }
+
+    .tab-pane.active { display: block; }
+
+    .section-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 8px;
+      letter-spacing: 0.03em;
+    }
+
+    .desc-box {
+      background: #080f1d;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.85rem;
+      color: #d6e2f2;
+      margin-bottom: 14px;
+    }
+
+    .play-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 9px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary {
+      flex: 1;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #03111d;
+      font-weight: 700;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      font-size: 0.82rem;
+    }
+
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+
+    .toggle-list {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #080f1d;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+
+    .toggle-item input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+    /* 빠른 음소 그리드 */
+    .phoneme-group { margin-bottom: 14px; }
+    .phoneme-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .ph-btn {
+      border: 1px solid var(--border);
+      background: #091120;
+      color: var(--text);
+      border-radius: 9px;
+      padding: 9px 4px;
+      cursor: pointer;
+      text-align: center;
+      transition: 0.14s ease;
+    }
+
+    .ph-btn:hover { border-color: var(--accent); }
+    .ph-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .ph-btn .ch { display: block; font-size: 1.08rem; font-weight: 800; }
+    .ph-btn .lb { display: block; font-size: 0.65rem; color: var(--muted); margin-top: 2px; }
+
+    /* 실제 이미지 파일 연결 패널 */
+    .connect-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: #080f1d;
+      border: 1px dashed var(--border);
+      border-radius: 9px;
+      padding: 10px 11px;
+      margin-bottom: 12px;
+    }
+
+    .slot-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .slot-item {
+      background: #080f1d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .slot-item.current {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .slot-info { min-width: 0; flex: 1; }
+    .slot-info .name { font-size: 0.8rem; font-weight: 700; }
+    .slot-info .state {
+      font-size: 0.7rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    .slot-info .state.ok { color: var(--ok); }
+
+    .slot-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .slot-actions label,
+    .slot-actions button {
+      font-size: 0.72rem;
+      padding: 5px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .slot-actions label:hover,
+    .slot-actions button:hover { border-color: var(--accent); }
+    .slot-actions input[type="file"] { display: none; }
+
+    details.calib {
+      margin-top: 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #080f1d;
+      padding: 9px 11px;
+    }
+
+    details.calib summary {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .calib-body {
+      margin-top: 10px;
+      display: grid;
+      gap: 8px;
+      font-size: 0.76rem;
+    }
+
+    .calib-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .calib-row span { width: 72px; color: var(--muted); }
+    .calib-row input { flex: 1; accent-color: var(--accent); }
+    .calib-row output { width: 42px; text-align: right; color: var(--text); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>한국어 발음 조음 기관 시뮬레이터</h1>
+      <p>실사 스튜디오 사진 · 실제 두부 X선(세팔로) 방사선 투시 오버레이</p>
+    </div>
+    <div class="status-pill">
+      <span class="status-dot" id="headerDot"></span>
+      <span id="headerStatus">기본 벡터 도식 표시 중 (이미지 확인 중)</span>
+    </div>
+  </header>
+
+  <main class="app">
+    <!-- 좌측: 메인 뷰어 -->
+    <section class="card">
+      <div class="viewer-toolbar">
+        <div class="seg-row">
+          <div class="seg" role="group" aria-label="성별 선택">
+            <button type="button" data-gender="male" class="active">남자</button>
+            <button type="button" data-gender="female">여자</button>
+          </div>
+          <div class="seg" role="group" aria-label="보기 모드">
+            <button type="button" data-mode="photo" class="active">실사 사진</button>
+            <button type="button" data-mode="xray">X선 투시</button>
+          </div>
+          <div class="seg" role="group" aria-label="시점 선택">
+            <button type="button" data-view="side" class="active">측면</button>
+            <button type="button" data-view="front">정면</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="screen-wrap mode-photo" id="screenWrap">
+        <img class="custom-img" id="customImg" alt="실사 또는 X선 투시 이미지" />
+        <canvas class="screen" id="overlayCanvas"></canvas>
+
+        <div class="hud-top">
+          <div class="hud-badge">
+            <span class="glyph" id="hudGlyph">ㅂ</span>
+            <span class="meta" id="hudMeta">비읍 · 양순 파열음</span>
+          </div>
+          <div class="hud-mode-tag" id="hudModeTag">남자 · 실사 사진 · 측면</div>
+        </div>
+      </div>
+
+      <div class="viewer-footer">
+        <div class="stat">
+          <div class="k">조음 위치</div>
+          <div class="v" id="statPlace">양순 (두 입술)</div>
+        </div>
+        <div class="stat">
+          <div class="k">조음 방법</div>
+          <div class="v" id="statManner">파열음 (예사소리)</div>
+        </div>
+        <div class="stat">
+          <div class="k">성대 진동</div>
+          <div class="v" id="statVoice">무성 (모음간 유성)</div>
+        </div>
+        <div class="stat">
+          <div class="k">공기 경로</div>
+          <div class="v" id="statPath">구강 (비강 폐쇄)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 우측: 탭 컨트롤 패널 -->
+    <aside class="card">
+      <div class="tabs">
+        <button type="button" class="active" data-tab="play">재생</button>
+        <button type="button" data-tab="phoneme">음소 선택</button>
+        <button type="button" data-tab="images">이미지 연결</button>
+      </div>
+
+      <!-- 탭 1: 재생 -->
+      <div class="tab-pane active" id="tab-play">
+        <div class="section-title">조음 원리 해설</div>
+        <div class="desc-box" id="phDesc"></div>
+
+        <div class="play-row">
+          <button type="button" class="btn primary" id="btnPlayPause">일시정지</button>
+          <button type="button" class="btn" id="btnSpeak">🔊 발음 듣기</button>
+        </div>
+
+        <div class="slider-row">
+          <label for="speedRange">애니메이션 속도</label>
+          <input type="range" id="speedRange" min="0.25" max="1.8" step="0.05" value="1" />
+          <span id="speedVal">1.0×</span>
+        </div>
+
+        <div class="section-title">오버레이 표시 항목 (실사/X선 공통)</div>
+        <div class="toggle-list">
+          <label class="toggle-item">
+            <span>기류 흐름 화살표 (구강 · 비강)</span>
+            <input type="checkbox" id="chkAirflow" checked />
+          </label>
+          <label class="toggle-item">
+            <span>성대 진동 파동 (유성음 · 후두 위치)</span>
+            <input type="checkbox" id="chkVoice" checked />
+          </label>
+          <label class="toggle-item">
+            <span>해부 명칭 가이드선 &amp; 조음점 강조</span>
+            <input type="checkbox" id="chkGuides" checked />
+          </label>
+        </div>
+
+        <div class="section-title">빠른 자음 · 모음 전환</div>
+        <div class="phoneme-grid" id="quickPhonemes"></div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:18px 0 14px;" />
+        <div class="section-title">실제 이미지 파일 연결 (빠른 바로가기)</div>
+        <div class="connect-note">
+          기본 경로 <code>./images/*.png</code>에서 8장을 자동 로드합니다. 다른 위치에 저장했다면
+          <strong>이미지 연결</strong> 탭에서 개별 파일을 선택해 바로 연결하세요.
+        </div>
+        <button type="button" class="btn" style="width:100%;" id="btnGoImages">실제 이미지 8장 연결 패널 열기</button>
+      </div>
+
+      <!-- 탭 2: 전체 음소 선택 -->
+      <div class="tab-pane" id="tab-phoneme">
+        <div id="phonemeGroups"></div>
+      </div>
+
+      <!-- 탭 3: 실제 이미지 파일 연결 -->
+      <div class="tab-pane" id="tab-images">
+        <div class="connect-note">
+          연결된 이미지가 있는 슬롯은 도식용 입천장·치아·혀·입술 벡터 그림이 자동으로 숨겨지고,
+          기류·성대 진동·해부 가이드선만 실제 사진/X선 위에 깔끔하게 오버레이됩니다.
+        </div>
+        <div class="slot-list" id="slotList"></div>
+
+        <details class="calib">
+          <summary>현재 슬롯 오버레이 위치 미세 보정</summary>
+          <div class="calib-body">
+            <div class="calib-row">
+              <span>좌우 (X)</span>
+              <input type="range" id="calX" min="-0.15" max="0.15" step="0.005" value="0" />
+              <output id="calXVal">0.000</output>
+            </div>
+            <div class="calib-row">
+              <span>상하 (Y)</span>
+              <input type="range" id="calY" min="-0.15" max="0.15" step="0.005" value="0" />
+              <output id="calYVal">0.000</output>
+            </div>
+            <div class="calib-row">
+              <span>배율</span>
+              <input type="range" id="calS" min="0.75" max="1.25" step="0.01" value="1" />
+              <output id="calSVal">1.00×</output>
+            </div>
+            <button type="button" class="btn" id="btnResetCal">현재 슬롯 보정 초기화</button>
+          </div>
+        </details>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ──────────────────────────────────────────────
+         1. 기본 이미지 경로 (./images/ 폴더 매핑)
+      ────────────────────────────────────────────── */
+      const SLOTS = [
+        { key: "male_photo_side",   gender: "male",   mode: "photo", view: "side",  label: "남자 실사 사진 · 측면", file: "./images/male_photo_side.png" },
+        { key: "male_photo_front",  gender: "male",   mode: "photo", view: "front", label: "남자 실사 사진 · 정면", file: "./images/male_photo_front.png" },
+        { key: "female_photo_side", gender: "female", mode: "photo", view: "side",  label: "여자 실사 사진 · 측면", file: "./images/female_photo_side.png" },
+        { key: "female_photo_front",gender: "female", mode: "photo", view: "front", label: "여자 실사 사진 · 정면", file: "./images/female_photo_front.png" },
+        { key: "male_xray_side",    gender: "male",   mode: "xray",  view: "side",  label: "남자 X선 투시 · 측면",  file: "./images/male_xray_side.png" },
+        { key: "male_xray_front",   gender: "male",   mode: "xray",  view: "front", label: "남자 X선 투시 · 정면",  file: "./images/male_xray_front.png" },
+        { key: "female_xray_side",  gender: "female", mode: "xray",  view: "side",  label: "여자 X선 투시 · 측면",  file: "./images/female_xray_side.png" },
+        { key: "female_xray_front", gender: "female", mode: "xray",  view: "front", label: "여자 X선 투시 · 정면",  file: "./images/female_xray_front.png" }
+      ];
+
+      /* 4:3 비율 기준 생성된 8장 이미지의 정규화 해부 좌표 (0..1) */
+      const PRESETS = {
+        male_photo_side: {
+          nostril: [0.285, 0.505], nasalMid: [0.39, 0.465], nasopharynx: [0.495, 0.49],
+          alveolar: [0.34, 0.56], hardPalate: [0.405, 0.545], velum: [0.475, 0.565],
+          pharynxTop: [0.505, 0.58], pharynxMid: [0.495, 0.69], larynx: [0.455, 0.79],
+          lips: [0.315, 0.605], chin: [0.325, 0.71], ear: [0.575, 0.49]
+        },
+        female_photo_side: {
+          nostril: [0.305, 0.48], nasalMid: [0.405, 0.445], nasopharynx: [0.50, 0.47],
+          alveolar: [0.355, 0.535], hardPalate: [0.415, 0.52], velum: [0.48, 0.54],
+          pharynxTop: [0.505, 0.555], pharynxMid: [0.495, 0.655], larynx: [0.46, 0.745],
+          lips: [0.33, 0.575], chin: [0.34, 0.665], ear: [0.565, 0.47]
+        },
+        male_xray_side: {
+          nostril: [0.29, 0.50], nasalMid: [0.39, 0.47], nasopharynx: [0.485, 0.495],
+          alveolar: [0.34, 0.57], hardPalate: [0.40, 0.545], velum: [0.475, 0.568],
+          pharynxTop: [0.505, 0.585], pharynxMid: [0.495, 0.71], larynx: [0.465, 0.815],
+          lips: [0.308, 0.608], chin: [0.33, 0.715], ear: [0.56, 0.48]
+        },
+        female_xray_side: {
+          nostril: [0.308, 0.472], nasalMid: [0.405, 0.448], nasopharynx: [0.49, 0.472],
+          alveolar: [0.352, 0.548], hardPalate: [0.41, 0.524], velum: [0.478, 0.55],
+          pharynxTop: [0.505, 0.565], pharynxMid: [0.495, 0.68], larynx: [0.465, 0.775],
+          lips: [0.32, 0.582], chin: [0.34, 0.665], ear: [0.56, 0.46]
+        },
+        male_photo_front:  { mouth: [0.50, 0.62],  nostrilL: [0.472, 0.545], nostrilR: [0.528, 0.545], larynx: [0.50, 0.84],  jawW: 0.24 },
+        female_photo_front:{ mouth: [0.50, 0.585], nostrilL: [0.475, 0.515], nostrilR: [0.525, 0.515], larynx: [0.50, 0.81],  jawW: 0.21 },
+        male_xray_front:   { mouth: [0.50, 0.655], nostrilL: [0.475, 0.515], nostrilR: [0.525, 0.515], larynx: [0.50, 0.875], jawW: 0.26 },
+        female_xray_front: { mouth: [0.50, 0.595], nostrilL: [0.476, 0.468], nostrilR: [0.524, 0.468], larynx: [0.50, 0.835], jawW: 0.23 }
+      };
+
+      /* ──────────────────────────────────────────────
+         2. 한국어 자음 19개 · 단모음 10개 조음 데이터
+      ────────────────────────────────────────────── */
+      const PHONEMES = [
+        // 양순음
+        { char: "ㅂ", sample: "바", name: "비읍", group: "자음 · 양순음", place: "양순 (두 입술)", manner: "파열음 (예사소리)", voiced: "무성 (모음간 약한 유성)", isVoiced: false, nasal: false, force: 0.7,  constriction: "lips",     modeType: "stop",      open: 0.25, round: 0.2, tongue: [0.45, 0.62], desc: "두 입술을 부드럽게 닫아 기류를 막았다가 터뜨리며 소리 냅니다. 어두에서는 무성음, 모음 사이에서는 약한 유성음으로 들립니다." },
+        { char: "ㅃ", sample: "빠", name: "쌍비읍", group: "자음 · 양순음", place: "양순 (두 입술)", manner: "파열음 (된소리)",   voiced: "무성 (성문 긴장)",       isVoiced: false, nasal: false, force: 0.85, constriction: "lips",     modeType: "stop",      open: 0.2,  round: 0.2, tongue: [0.45, 0.6],  desc: "두 입술과 성대에 힘을 준 채 강하게 닫았다가 기류 방출 없이 단단하게 터뜨리는 경음입니다." },
+        { char: "ㅍ", sample: "파", name: "피읖", group: "자음 · 양순음", place: "양순 (두 입술)", manner: "파열음 (거센소리)", voiced: "무성 (강한 기식)",       isVoiced: false, nasal: false, force: 1.45, constriction: "lips",     modeType: "stop",      open: 0.32, round: 0.2, tongue: [0.45, 0.63], desc: "두 입술을 닫아 압력을 모은 뒤, 성문을 넓게 열어 강한 숨(기식)과 함께 폭발적으로 내보냅니다." },
+        { char: "ㅁ", sample: "마", name: "미음", group: "자음 · 양순음", place: "양순 (두 입술)", manner: "비음",             voiced: "유성 (성대 진동)",       isVoiced: true,  nasal: true,  force: 0.75, constriction: "lips",     modeType: "nasal",     open: 0.1,  round: 0.2, tongue: [0.46, 0.62], desc: "두 입술을 닫은 상태에서 연구개(여린입천장)를 내려 성대가 울린 공기가 콧속(비강)으로 흘러나옵니다." },
+
+        // 치조음
+        { char: "ㄷ", sample: "다", name: "디귿", group: "자음 · 치조음", place: "치조 (윗잇몸)", manner: "파열음 (예사소리)", voiced: "무성 (모음간 유성)", isVoiced: false, nasal: false, force: 0.7,  constriction: "alveolar", modeType: "stop",      open: 0.35, round: 0.1, tongue: [0.22, 0.32], desc: "혀끝을 윗잇몸(치조)에 대어 공기를 막았다가 떼며 파열시킵니다." },
+        { char: "ㄸ", sample: "따", name: "쌍디귿", group: "자음 · 치조음", place: "치조 (윗잇몸)", manner: "파열음 (된소리)",   voiced: "무성 (성문 긴장)",   isVoiced: false, nasal: false, force: 0.85, constriction: "alveolar", modeType: "stop",      open: 0.3,  round: 0.1, tongue: [0.22, 0.3],  desc: "혀끝과 성대를 긴장시켜 윗잇몸에 단단히 밀착한 뒤 기식 없이 강하게 파열합니다." },
+        { char: "ㅌ", sample: "타", name: "티읕", group: "자음 · 치조음", place: "치조 (윗잇몸)", manner: "파열음 (거센소리)", voiced: "무성 (강한 기식)",   isVoiced: false, nasal: false, force: 1.45, constriction: "alveolar", modeType: "stop",      open: 0.38, round: 0.1, tongue: [0.22, 0.32], desc: "혀끝을 윗잇몸에 대어 막았다가 강한 거센 숨과 함께 터뜨리며 발음합니다." },
+        { char: "ㅅ", sample: "사", name: "시옷", group: "자음 · 치조음", place: "치조 (윗잇몸)", manner: "마찰음 (예사소리)", voiced: "무성 (마찰 기류)",   isVoiced: false, nasal: false, force: 1.0,  constriction: "alveolar", modeType: "fricative", open: 0.22, round: 0.05,tongue: [0.24, 0.36], desc: "혀끝을 윗잇몸 가까이 가져가 좁은 틈을 만들고, 공기가 스쳐 나가며 나는 마찰음입니다." },
+        { char: "ㅆ", sample: "싸", name: "쌍시옷", group: "자음 · 치조음", place: "치조 (윗잇몸)", manner: "마찰음 (된소리)",   voiced: "무성 (긴장 마찰)",   isVoiced: false, nasal: false, force: 1.25, constriction: "alveolar", modeType: "fricative", open: 0.18, round: 0.05,tongue: [0.23, 0.33], desc: "혀날과 성대에 힘을 주어 윗잇몸과의 틈을 더 좁고 날카롭게 유지해 강한 마찰을 만듭니다." },
+        { char: "ㄴ", sample: "나", name: "니은", group: "자음 · 치조음", place: "치조 (윗잇몸)", manner: "비음",             voiced: "유성 (성대 진동)",   isVoiced: true,  nasal: true,  force: 0.75, constriction: "alveolar", modeType: "nasal",     open: 0.3,  round: 0.1, tongue: [0.22, 0.32], desc: "혀끝을 윗잇몸에 붙이고 연구개를 내려 유성 공기를 비강(코)으로 울려 내보냅니다." },
+        { char: "ㄹ", sample: "라", name: "리을", group: "자음 · 치조음", place: "치조 (윗잇몸)", manner: "유음 (탄설/설측)", voiced: "유성 (성대 진동)",   isVoiced: true,  nasal: false, force: 0.85, constriction: "alveolar", modeType: "liquid",    open: 0.38, round: 0.15,tongue: [0.25, 0.35], desc: "모음 사이에서는 혀끝이 윗잇몸을 가볍게 한 번 튕기며(탄설음), 받침에서는 혀 양옆으로 공기가 흐릅니다(설측음)." },
+
+        // 경구개음
+        { char: "ㅈ", sample: "자", name: "지읒", group: "자음 · 경구개음", place: "경구개 (센입천장)", manner: "파찰음 (예사소리)", voiced: "무성 (모음간 유성)", isVoiced: false, nasal: false, force: 0.85, constriction: "palatal", modeType: "affricate", open: 0.25, round: 0.25, tongue: [0.36, 0.32], desc: "앞혓바닥으로 센입천장을 막았다가 좁은 틈을 만들며 마찰로 이어지게 방출하는 파찰음입니다." },
+        { char: "ㅉ", sample: "짜", name: "쌍지읒", group: "자음 · 경구개음", place: "경구개 (센입천장)", manner: "파찰음 (된소리)",   voiced: "무성 (성문 긴장)",   isVoiced: false, nasal: false, force: 1.0,  constriction: "palatal", modeType: "affricate", open: 0.22, round: 0.28, tongue: [0.36, 0.3],  desc: "혀 앞부분과 성대에 힘을 주어 경구개를 강하게 막았다가 기식 없이 긴장된 마찰로 방출합니다." },
+        { char: "ㅊ", sample: "차", name: "치읓", group: "자음 · 경구개음", place: "경구개 (센입천장)", manner: "파찰음 (거센소리)", voiced: "무성 (강한 기식)",   isVoiced: false, nasal: false, force: 1.45, constriction: "palatal", modeType: "affricate", open: 0.28, round: 0.28, tongue: [0.36, 0.32], desc: "앞혓바닥으로 센입천장을 막았다가 강한 거센 숨과 함께 마찰시키며 터뜨립니다." },
+
+        // 연구개음
+        { char: "ㄱ", sample: "가", name: "기역", group: "자음 · 연구개음", place: "연구개 (여린입천장)", manner: "파열음 (예사소리)", voiced: "무성 (모음간 유성)", isVoiced: false, nasal: false, force: 0.75, constriction: "velar", modeType: "stop",  open: 0.42, round: 0.15, tongue: [0.68, 0.35], desc: "혀의 뒷부분(후설)을 여린입천장(연구개)에 붙였다 떼며 파열시킵니다." },
+        { char: "ㄲ", sample: "까", name: "쌍기역", group: "자음 · 연구개음", place: "연구개 (여린입천장)", manner: "파열음 (된소리)",   voiced: "무성 (성문 긴장)",   isVoiced: false, nasal: false, force: 0.9,  constriction: "velar", modeType: "stop",  open: 0.38, round: 0.15, tongue: [0.68, 0.33], desc: "혀 뒷부분과 목구멍을 긴장시켜 연구개를 막았다가 기식 없이 단단하게 터뜨립니다." },
+        { char: "ㅋ", sample: "카", name: "키읔", group: "자음 · 연구개음", place: "연구개 (여린입천장)", manner: "파열음 (거센소리)", voiced: "무성 (강한 기식)",   isVoiced: false, nasal: false, force: 1.45, constriction: "velar", modeType: "stop",  open: 0.44, round: 0.15, tongue: [0.68, 0.35], desc: "혀 뒷부분으로 연구개를 막은 뒤 강한 숨과 함께 폭발적으로 열어 발음합니다." },
+        { char: "ㅇ", sample: "앙", name: "이응(받침)", group: "자음 · 연구개음", place: "연구개 (여린입천장)", manner: "비음 (종성 [ŋ])", voiced: "유성 (성대 진동)", isVoiced: true, nasal: true, force: 0.8, constriction: "velar", modeType: "nasal", open: 0.4, round: 0.15, tongue: [0.7, 0.36], desc: "초성에서는 음가가 없고, 받침([ŋ])에서는 혀 뒷부분을 연구개에 붙이고 연구개를 내려 비강으로 공명을 내보냅니다." },
+
+        // 성문음
+        { char: "ㅎ", sample: "하", name: "히읗", group: "자음 · 성문음", place: "성문 (목청 사이)", manner: "마찰음", voiced: "무성 (성문 마찰)", isVoiced: false, nasal: false, force: 1.35, constriction: "glottal", modeType: "fricative", open: 0.48, round: 0.15, tongue: [0.52, 0.65], desc: "성대(목청)를 좁힌 사이로 숨을 내보내며 목청 부근에서 마찰을 일으켜 소리 냅니다." },
+
+        // 단모음 10개
+        { char: "ㅏ", sample: "아", name: "아", group: "단모음 (10개)", place: "중후설 · 저모음", manner: "평순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.8, constriction: "none", modeType: "vowel", open: 0.92, round: 0.15, tongue: [0.58, 0.82], desc: "턱을 가장 크게 내리고 혀를 낮게 둔 채 입술을 둥글게 하지 않고 편하게 내는 소리입니다." },
+        { char: "ㅓ", sample: "어", name: "어", group: "단모음 (10개)", place: "후설 · 중모음",   manner: "평순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.78, constriction: "none", modeType: "vowel", open: 0.68, round: 0.25, tongue: [0.68, 0.62], desc: "입을 중간 이상 벌리고 혀를 뒤쪽 중간 높이로 당기며 입술은 둥글리지 않습니다." },
+        { char: "ㅗ", sample: "오", name: "오", group: "단모음 (10개)", place: "후설 · 중모음",   manner: "원순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.78, constriction: "none", modeType: "vowel", open: 0.42, round: 0.9,  tongue: [0.72, 0.56], desc: "혀의 뒷부분을 중간 높이로 올리고 두 입술을 앞으로 내밀어 동그랗게 오므려 발음합니다." },
+        { char: "ㅜ", sample: "우", name: "우", group: "단모음 (10개)", place: "후설 · 고모음",   manner: "원순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.75, constriction: "none", modeType: "vowel", open: 0.26, round: 0.95, tongue: [0.74, 0.36], desc: "혀 뒷부분을 가장 높이 올리고 입술을 좁고 동그랗게 내밀어 공기를 통과시킵니다." },
+        { char: "ㅡ", sample: "으", name: "으", group: "단모음 (10개)", place: "후설 · 고모음",   manner: "평순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.75, constriction: "none", modeType: "vowel", open: 0.24, round: 0.05, tongue: [0.68, 0.38], desc: "혀는 뒤쪽 높은 위치에 두되 입술을 옆으로 살짝 편 평순 상태로 발음합니다." },
+        { char: "ㅣ", sample: "이", name: "이", group: "단모음 (10개)", place: "전설 · 고모음",   manner: "평순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.8,  constriction: "none", modeType: "vowel", open: 0.22, round: 0.05, tongue: [0.24, 0.32], desc: "혀의 앞부분을 센입천장 가까이 높이 올리고 입술을 양옆으로 가볍게 벌립니다." },
+        { char: "ㅐ", sample: "애", name: "애", group: "단모음 (10개)", place: "전설 · 중저모음", manner: "평순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.8,  constriction: "none", modeType: "vowel", open: 0.74, round: 0.1,  tongue: [0.3,  0.72], desc: "혀를 앞쪽에 두고 입을 'ㅔ'보다 조금 더 벌리며 내는 전설 저·중저모음입니다." },
+        { char: "ㅔ", sample: "에", name: "에", group: "단모음 (10개)", place: "전설 · 중모음",   manner: "평순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.8,  constriction: "none", modeType: "vowel", open: 0.56, round: 0.1,  tongue: [0.28, 0.56], desc: "혀 앞부분을 중간 높이에 두고 입술을 자연스럽게 벌려 발음합니다." },
+        { char: "ㅚ", sample: "외", name: "외", group: "단모음 (10개)", place: "전설 · 중모음",   manner: "원순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.76, constriction: "none", modeType: "vowel", open: 0.44, round: 0.82, tongue: [0.28, 0.52], desc: "'ㅔ'의 혀 위치에서 입술을 동그랗게 오므립니다. 표준발음법상 이중모음 [we] 발음도 허용됩니다." },
+        { char: "ㅟ", sample: "위", name: "위", group: "단모음 (10개)", place: "전설 · 고모음",   manner: "원순 단모음", voiced: "유성 (성대 진동)", isVoiced: true, nasal: false, force: 0.76, constriction: "none", modeType: "vowel", open: 0.25, round: 0.88, tongue: [0.24, 0.34], desc: "'ㅣ'의 혀 위치에서 입술을 둥글게 오므립니다. 표준발음법상 이중모음 [wi] 발음도 허용됩니다." }
+      ];
+
+      /* ──────────────────────────────────────────────
+         3. 앱 상태 관리
+      ────────────────────────────────────────────── */
+      const state = {
+        gender: "male",
+        mode: "photo",
+        view: "side",
+        phonemeIdx: 0,
+        playing: true,
+        speed: 1.0,
+        showAirflow: true,
+        showVoice: true,
+        showGuides: true,
+        phase: 0,
+        customUrls: {},      // slotKey -> objectURL 또는 기본 ./images 경로
+        slotStatus: {},      // slotKey -> "auto" | "upload" | "missing"
+        slotFileName: {},    // slotKey -> 업로드 파일명
+        calibrations: {}     // slotKey -> { x, y, s }
+      };
+
+      const el = {
+        wrap: document.getElementById("screenWrap"),
+        img: document.getElementById("customImg"),
+        canvas: document.getElementById("overlayCanvas"),
+        headerDot: document.getElementById("headerDot"),
+        headerStatus: document.getElementById("headerStatus"),
+        hudGlyph: document.getElementById("hudGlyph"),
+        hudMeta: document.getElementById("hudMeta"),
+        hudModeTag: document.getElementById("hudModeTag"),
+        statPlace: document.getElementById("statPlace"),
+        statManner: document.getElementById("statManner"),
+        statVoice: document.getElementById("statVoice"),
+        statPath: document.getElementById("statPath"),
+        phDesc: document.getElementById("phDesc"),
+        btnPlayPause: document.getElementById("btnPlayPause"),
+        btnSpeak: document.getElementById("btnSpeak"),
+        speedRange: document.getElementById("speedRange"),
+        speedVal: document.getElementById("speedVal"),
+        chkAirflow: document.getElementById("chkAirflow"),
+        chkVoice: document.getElementById("chkVoice"),
+        chkGuides: document.getElementById("chkGuides"),
+        quickPhonemes: document.getElementById("quickPhonemes"),
+        phonemeGroups: document.getElementById("phonemeGroups"),
+        slotList: document.getElementById("slotList"),
+        btnGoImages: document.getElementById("btnGoImages"),
+        calX: document.getElementById("calX"),
+        calY: document.getElementById("calY"),
+        calS: document.getElementById("calS"),
+        calXVal: document.getElementById("calXVal"),
+        calYVal: document.getElementById("calYVal"),
+        calSVal: document.getElementById("calSVal"),
+        btnResetCal: document.getElementById("btnResetCal")
+      };
+
+      const ctx = el.canvas.getContext("2d");
+      let currentImgLoaded = false;
+
+      function currentSlotKey() {
+        return `${state.gender}_${state.mode}_${state.view}`;
+      }
+
+      function getCalibration(key) {
+        if (!state.calibrations[key]) {
+          state.calibrations[key] = { x: 0, y: 0, s: 1 };
+        }
+        return state.calibrations[key];
+      }
+
+      try {
+        const savedCal = localStorage.getItem("ko_artic_cal_v1");
+        if (savedCal) state.calibrations = JSON.parse(savedCal);
+      } catch (_) {}
+
+      function saveCalibrations() {
+        try { localStorage.setItem("ko_artic_cal_v1", JSON.stringify(state.calibrations)); } catch (_) {}
+      }
+
+      /* 기본 ./images/ 경로 사전 초기화 */
+      SLOTS.forEach((slot) => {
+        state.customUrls[slot.key] = slot.file;
+        state.slotStatus[slot.key] = "checking";
+        state.slotFileName[slot.key] = slot.file;
+        const probe = new Image();
+        probe.onload = () => {
+          if (state.slotStatus[slot.key] === "checking") {
+            state.slotStatus[slot.key] = "auto";
+            if (currentSlotKey() === slot.key) applyCurrentImage();
+            renderSlotList();
+          }
+        };
+        probe.onerror = () => {
+          if (state.slotStatus[slot.key] === "checking") {
+            state.slotStatus[slot.key] = "missing";
+            if (currentSlotKey() === slot.key) applyCurrentImage();
+            renderSlotList();
+          }
+        };
+        probe.src = slot.file;
+      });
+
+      /* ──────────────────────────────────────────────
+         4. UI 생성 & 이벤트 연결
+      ────────────────────────────────────────────── */
+      function buildPhonemeUI() {
+        const quickChars = ["ㅂ", "ㅍ", "ㅁ", "ㄷ", "ㅅ", "ㄴ", "ㄹ", "ㅈ", "ㄱ", "ㅇ", "ㅎ", "ㅏ", "ㅗ", "ㅜ", "ㅣ"];
+        el.quickPhonemes.textContent = "";
+        PHONEMES.forEach((ph, idx) => {
+          if (!quickChars.includes(ph.char)) return;
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "ph-btn";
+          b.dataset.idx = idx;
+          b.innerHTML = `<span class="ch">${ph.char}</span><span class="lb">${ph.name}</span>`;
+          b.addEventListener("click", () => selectPhoneme(idx));
+          el.quickPhonemes.appendChild(b);
+        });
+
+        const groups = new Map();
+        PHONEMES.forEach((ph, idx) => {
+          if (!groups.has(ph.group)) groups.set(ph.group, []);
+          groups.get(ph.group).push({ ph, idx });
+        });
+
+        el.phonemeGroups.textContent = "";
+        groups.forEach((items, groupName) => {
+          const wrap = document.createElement("div");
+          wrap.className = "phoneme-group";
+          const title = document.createElement("div");
+          title.className = "section-title";
+          title.textContent = groupName;
+          const grid = document.createElement("div");
+          grid.className = "phoneme-grid";
+          items.forEach(({ ph, idx }) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "ph-btn";
+            b.dataset.idx = idx;
+            b.innerHTML = `<span class="ch">${ph.char}</span><span class="lb">${ph.sample}</span>`;
+            b.addEventListener("click", () => selectPhoneme(idx));
+            grid.appendChild(b);
+          });
+          wrap.appendChild(title);
+          wrap.appendChild(grid);
+          el.phonemeGroups.appendChild(wrap);
+        });
+      }
+
+      function renderSlotList() {
+        const activeKey = currentSlotKey();
+        el.slotList.textContent = "";
+        SLOTS.forEach((slot) => {
+          const item = document.createElement("div");
+          item.className = "slot-item" + (slot.key === activeKey ? " current" : "");
+
+          const info = document.createElement("div");
+          info.className = "slot-info";
+          const nm = document.createElement("div");
+          nm.className = "name";
+          nm.textContent = slot.label;
+          const st = document.createElement("div");
+          const status = state.slotStatus[slot.key];
+          if (status === "upload") {
+            st.className = "state ok";
+            st.textContent = `연결됨: ${state.slotFileName[slot.key]}`;
+          } else if (status === "auto") {
+            st.className = "state ok";
+            st.textContent = `자동 로드: ${slot.file}`;
+          } else if (status === "checking") {
+            st.className = "state";
+            st.textContent = "경로 확인 중...";
+          } else {
+            st.className = "state";
+            st.textContent = `미연결 (기본 벡터 도식 사용)`;
+          }
+          info.appendChild(nm);
+          info.appendChild(st);
+
+          const actions = document.createElement("div");
+          actions.className = "slot-actions";
+
+          const lbl = document.createElement("label");
+          lbl.textContent = "파일 선택";
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = "image/*";
+          input.addEventListener("change", (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            if (state.slotStatus[slot.key] === "upload" && state.customUrls[slot.key]) {
+              URL.revokeObjectURL(state.customUrls[slot.key]);
+            }
+            state.customUrls[slot.key] = URL.createObjectURL(file);
+            state.slotStatus[slot.key] = "upload";
+            state.slotFileName[slot.key] = file.name;
+            state.gender = slot.gender;
+            state.mode = slot.mode;
+            state.view = slot.view;
+            syncToggleButtons();
+            applyCurrentImage();
+            renderSlotList();
+          });
+          lbl.appendChild(input);
+
+          const clearBtn = document.createElement("button");
+          clearBtn.type = "button";
+          clearBtn.textContent = "해제";
+          clearBtn.addEventListener("click", () => {
+            if (state.slotStatus[slot.key] === "upload" && state.customUrls[slot.key]) {
+              URL.revokeObjectURL(state.customUrls[slot.key]);
+            }
+            state.customUrls[slot.key] = "";
+            state.slotStatus[slot.key] = "missing";
+            state.slotFileName[slot.key] = "";
+            if (currentSlotKey() === slot.key) applyCurrentImage();
+            renderSlotList();
+          });
+
+          actions.appendChild(lbl);
+          actions.appendChild(clearBtn);
+          item.appendChild(info);
+          item.appendChild(actions);
+          el.slotList.appendChild(item);
+        });
+      }
+
+      function selectPhoneme(idx) {
+        state.phonemeIdx = idx;
+        const ph = PHONEMES[idx];
+        el.hudGlyph.textContent = ph.char;
+        el.hudMeta.textContent = `${ph.name} · ${ph.manner}`;
+        el.statPlace.textContent = ph.place;
+        el.statManner.textContent = ph.manner;
+        el.statVoice.textContent = ph.voiced;
+        el.statPath.textContent = ph.nasal ? "비강 (연구개 하강)" : "구강 (비강 폐쇄)";
+        el.phDesc.textContent = ph.desc;
+        document.querySelectorAll(".ph-btn").forEach((b) => {
+          b.classList.toggle("active", Number(b.dataset.idx) === idx);
+        });
+      }
+
+      function syncToggleButtons() {
+        document.querySelectorAll("[data-gender]").forEach((b) => b.classList.toggle("active", b.dataset.gender === state.gender));
+        document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === state.mode));
+        document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
+
+        const gText = state.gender === "male" ? "남자" : "여자";
+        const mText = state.mode === "photo" ? "실사 사진" : "X선 투시";
+        const vText = state.view === "side" ? "측면" : "정면";
+        el.hudModeTag.textContent = `${gText} · ${mText} · ${vText}`;
+
+        const cal = getCalibration(currentSlotKey());
+        el.calX.value = cal.x;
+        el.calY.value = cal.y;
+        el.calS.value = cal.s;
+        el.calXVal.textContent = Number(cal.x).toFixed(3);
+        el.calYVal.textContent = Number(cal.y).toFixed(3);
+        el.calSVal.textContent = `${Number(cal.s).toFixed(2)}×`;
+      }
+
+      function applyCurrentImage() {
+        const key = currentSlotKey();
+        const url = state.customUrls[key];
+        const status = state.slotStatus[key];
+        el.wrap.classList.toggle("mode-xray", state.mode === "xray");
+        el.wrap.classList.toggle("mode-photo", state.mode === "photo");
+
+        if (!url || status === "missing") {
+          currentImgLoaded = false;
+          el.img.removeAttribute("src");
+          el.wrap.classList.remove("has-custom");
+          el.headerDot.classList.remove("loaded");
+          el.headerStatus.textContent = "기본 벡터 도식 표시 중 (이미지 미연결)";
+          return;
+        }
+
+        el.img.onload = () => {
+          currentImgLoaded = true;
+          el.wrap.classList.add("has-custom");
+          el.headerDot.classList.add("loaded");
+          el.headerStatus.textContent = `실제 ${state.mode === "xray" ? "X선 필름" : "스튜디오 사진"} 오버레이 활성화됨`;
+        };
+        el.img.onerror = () => {
+          currentImgLoaded = false;
+          el.wrap.classList.remove("has-custom");
+          el.headerDot.classList.remove("loaded");
+          el.headerStatus.textContent = "이미지 경로 없음 · 기본 벡터 도식 표시 중";
+        };
+        el.img.src = url;
+      }
+
+      function switchTab(tabName) {
+        document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+        document.querySelectorAll(".tab-pane").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabName}`));
+      }
+
+      document.querySelectorAll("[data-gender]").forEach((b) => {
+        b.addEventListener("click", () => { state.gender = b.dataset.gender; syncToggleButtons(); applyCurrentImage(); renderSlotList(); });
+      });
+      document.querySelectorAll("[data-mode]").forEach((b) => {
+        b.addEventListener("click", () => { state.mode = b.dataset.mode; syncToggleButtons(); applyCurrentImage(); renderSlotList(); });
+      });
+      document.querySelectorAll("[data-view]").forEach((b) => {
+        b.addEventListener("click", () => { state.view = b.dataset.view; syncToggleButtons(); applyCurrentImage(); renderSlotList(); });
+      });
+      document.querySelectorAll(".tabs button").forEach((b) => {
+        b.addEventListener("click", () => switchTab(b.dataset.tab));
+      });
+      el.btnGoImages.addEventListener("click", () => switchTab("images"));
+
+      el.btnPlayPause.addEventListener("click", () => {
+        state.playing = !state.playing;
+        el.btnPlayPause.textContent = state.playing ? "일시정지" : "재생";
+      });
+
+      el.btnSpeak.addEventListener("click", () => {
+        const ph = PHONEMES[state.phonemeIdx];
+        if (!("speechSynthesis" in window)) return;
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(ph.sample);
+        u.lang = "ko-KR";
+        u.rate = 0.85;
+        u.pitch = state.gender === "female" ? 1.15 : 0.88;
+        window.speechSynthesis.speak(u);
+      });
+
+      el.speedRange.addEventListener("input", () => {
+        state.speed = Number(el.speedRange.value);
+        el.speedVal.textContent = `${state.speed.toFixed(2)}×`;
+      });
+      el.chkAirflow.addEventListener("change", () => (state.showAirflow = el.chkAirflow.checked));
+      el.chkVoice.addEventListener("change", () => (state.showVoice = el.chkVoice.checked));
+      el.chkGuides.addEventListener("change", () => (state.showGuides = el.chkGuides.checked));
+
+      [el.calX, el.calY, el.calS].forEach((input) => {
+        input.addEventListener("input", () => {
+          const cal = getCalibration(currentSlotKey());
+          cal.x = Number(el.calX.value);
+          cal.y = Number(el.calY.value);
+          cal.s = Number(el.calS.value);
+          el.calXVal.textContent = cal.x.toFixed(3);
+          el.calYVal.textContent = cal.y.toFixed(3);
+          el.calSVal.textContent = `${cal.s.toFixed(2)}×`;
+          saveCalibrations();
+        });
+      });
+
+      el.btnResetCal.addEventListener("click", () => {
+        state.calibrations[currentSlotKey()] = { x: 0, y: 0, s: 1 };
+        syncToggleButtons();
+        saveCalibrations();
+      });
+
+      /* ──────────────────────────────────────────────
+         5. 캔버스 좌표 계산 & 렌더링 엔진
+      ────────────────────────────────────────────── */
+      function resizeCanvas() {
+        const rect = el.wrap.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        el.canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        el.canvas.height = Math.max(1, Math.round(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      new ResizeObserver(resizeCanvas).observe(el.wrap);
+      window.addEventListener("resize", resizeCanvas);
+
+      /* object-fit: contain 적용 시 실제 이미지 영역 계산 */
+      function getContainRect(cw, ch, hasCustom) {
+        if (!hasCustom || !el.img.naturalWidth || !el.img.naturalHeight) {
+          return { x: 0, y: 0, w: cw, h: ch };
+        }
+        const imgRatio = el.img.naturalWidth / el.img.naturalHeight;
+        const boxRatio = cw / ch;
+        let w, h, x, y;
+        if (imgRatio > boxRatio) {
+          w = cw; h = cw / imgRatio; x = 0; y = (ch - h) / 2;
+        } else {
+          h = ch; w = ch * imgRatio; x = (cw - w) / 2; y = 0;
+        }
+        return { x, y, w, h };
+      }
+
+      function mapPt(pt, rect, cal) {
+        const cx = 0.5, cy = 0.55;
+        const nx = cx + (pt[0] - cx) * cal.s + cal.x;
+        const ny = cy + (pt[1] - cy) * cal.s + cal.y;
+        return [rect.x + nx * rect.w, rect.y + ny * rect.h];
+      }
+
+      function quadBezier(p0, p1, p2, t) {
+        const mt = 1 - t;
+        return [
+          mt * mt * p0[0] + 2 * mt * t * p1[0] + t * t * p2[0],
+          mt * mt * p0[1] + 2 * mt * t * p1[1] + t * t * p2[1]
+        ];
+      }
+
+      function drawArrowHead(x, y, ang, size, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-size, -size * 0.55);
+        ctx.lineTo(-size, size * 0.55);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawLabel(x, y, targetX, targetY, text, alignRight = false) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(targetX, targetY);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(targetX, targetY, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = "600 11.5px Pretendard, Apple SD Gothic Neo, Malgun Gothic, sans-serif";
+        const tw = ctx.measureText(text).width;
+        const bx = alignRight ? x - tw - 10 : x + 4;
+        const by = y - 10;
+
+        ctx.fillStyle = "rgba(5, 10, 18, 0.78)";
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 10, 20, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#e2f1ff";
+        ctx.fillText(text, bx + 5, by + 14);
+        ctx.restore();
+      }
+
+      /* ── 측면 그리기 (실사/X선일 때 4~7번 벡터 도식 자동 숨김) ── */
+      function drawSideView(cw, ch, rect, ph, phase, hasCustom, preset, cal) {
+        const P = (name) => mapPt(preset[name], rect, cal);
+        const larynx = P("larynx");
+        const phMid = P("pharynxMid");
+        const phTop = P("pharynxTop");
+        const velum = P("velum");
+        const hardPal = P("hardPalate");
+        const alv = P("alveolar");
+        const lips = P("lips");
+        const nostril = P("nostril");
+        const nasalMid = P("nasalMid");
+        const nasoph = P("nasopharynx");
+
+        /* 1~7) 기본 벡터 도식 — 실제 이미지 미연결(hasCustom=false) 시에만 표시 */
+        if (!hasCustom) {
+          ctx.save();
+          // 외곽 두상 실루엣
+          ctx.fillStyle = state.mode === "xray" ? "#0b111c" : "#111b2c";
+          ctx.fillRect(0, 0, cw, ch);
+
+          ctx.beginPath();
+          ctx.ellipse(rect.x + 0.52 * rect.w, rect.y + 0.42 * rect.h, rect.w * 0.21, rect.h * 0.31, 0, 0, Math.PI * 2);
+          ctx.fillStyle = state.mode === "xray" ? "rgba(210, 224, 240, 0.16)" : "rgba(220, 178, 150, 0.18)";
+          ctx.strokeStyle = state.mode === "xray" ? "rgba(226, 232, 240, 0.5)" : "rgba(235, 198, 170, 0.45)";
+          ctx.lineWidth = 2;
+          ctx.fill();
+          ctx.stroke();
+
+          /* 4) 경구개(단단한 입천장) & 연구개(여린 입천장) */
+          ctx.strokeStyle = "#f1f5f9";
+          ctx.lineWidth = 4;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(alv[0], alv[1]);
+          ctx.quadraticCurveTo(hardPal[0], hardPal[1] - 8, velum[0], velum[1]);
+          ctx.lineTo(velum[0] + 10, velum[1] + (ph.nasal ? 18 : 6));
+          ctx.stroke();
+
+          /* 5) 치아 & 잇몸 */
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(alv[0] - 8, alv[1] + 2, 7, 14);
+          ctx.fillRect(alv[0] - 7, alv[1] + 20 + ph.open * 14, 7, 12);
+
+          /* 6) 혀 */
+          const tx = rect.x + (0.31 + ph.tongue[0] * 0.22) * rect.w;
+          const ty = rect.y + (0.52 + ph.tongue[1] * 0.15) * rect.h;
+          ctx.fillStyle = "rgba(251, 113, 133, 0.65)";
+          ctx.beginPath();
+          ctx.moveTo(lips[0] + 18, lips[1] + 26);
+          ctx.quadraticCurveTo(tx, ty - 16, phTop[0] - 6, phMid[1]);
+          ctx.lineTo(larynx[0] - 6, larynx[1] - 6);
+          ctx.quadraticCurveTo(lips[0] + 18, lips[1] + 45, lips[0] + 18, lips[1] + 26);
+          ctx.fill();
+
+          /* 7) 입술 단면 강조 */
+          const lipGap = ph.constriction === "lips" && Math.sin(phase) < 0.25 ? 1 : 3 + ph.open * 14;
+          ctx.fillStyle = "#fb7185";
+          ctx.beginPath();
+          ctx.ellipse(lips[0], lips[1] - lipGap * 0.5, 9, 5, -0.2, 0, Math.PI * 2);
+          ctx.ellipse(lips[0] + 2, lips[1] + lipGap * 0.8 + 4, 10, 5.5, 0.15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        /* 8) 성대 (실사·X선 위에도 항상 표시) */
+        if (state.showVoice) {
+          const pulse = (Math.sin(phase * (ph.isVoiced ? 10 : 3)) + 1) * 0.5;
+          if (ph.isVoiced) {
+            for (let i = 0; i < 3; i++) {
+              const r = 10 + ((phase * 24 + i * 11) % 30);
+              const a = Math.max(0, 1 - r / 38) * 0.72;
+              ctx.strokeStyle = `rgba(251, 146, 60, ${a.toFixed(3)})`;
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              ctx.arc(larynx[0], larynx[1], r, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          } else if (ph.constriction === "glottal") {
+            ctx.fillStyle = `rgba(56, 189, 248, ${(0.25 + pulse * 0.45).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(larynx[0], larynx[1], 14 + pulse * 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.fillStyle = ph.isVoiced ? "#fb923c" : "rgba(148, 163, 184, 0.65)";
+          ctx.beginPath();
+          ctx.ellipse(larynx[0], larynx[1], 12, 3.2, -0.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        /* 9) 공기 흐름(기류) */
+        if (state.showAirflow) {
+          const isBurst = ph.modeType === "stop" || ph.modeType === "affricate";
+          const cycle = (phase * 0.85) % (Math.PI * 2);
+          const released = !isBurst || Math.sin(cycle) > -0.15;
+          const colorMain = ph.isVoiced ? "rgba(251, 146, 60, 0.92)" : "rgba(56, 189, 248, 0.92)";
+          const colorNasal = "rgba(52, 211, 153, 0.92)";
+
+          // 구강 경로 점들
+          const drawFlowStream = (p0, p1, p2, p3, count, color, speedMul, fadeEnd) => {
+            for (let i = 0; i < count; i++) {
+              const t = ((phase * 0.28 * speedMul) + i / count) % 1;
+              let pt, nx;
+              if (t < 0.5) {
+                const u = t * 2;
+                pt = quadBezier(p0, p1, p2, u);
+                nx = quadBezier(p0, p1, p2, Math.min(1, u + 0.04));
+              } else {
+                const u = (t - 0.5) * 2;
+                pt = quadBezier(p2, p3, fadeEnd, u);
+                nx = quadBezier(p2, p3, fadeEnd, Math.min(1, u + 0.04));
+              }
+              const ang = Math.atan2(nx[1] - pt[1], nx[0] - pt[0]);
+              const alpha = Math.sin(t * Math.PI);
+              ctx.save();
+              ctx.globalAlpha = Math.max(0.15, alpha);
+              ctx.strokeStyle = color;
+              ctx.lineWidth = 2.6;
+              ctx.beginPath();
+              ctx.arc(pt[0], pt[1], 2.5 + ph.force * 0.7, 0, Math.PI * 2);
+              ctx.fillStyle = color;
+              ctx.fill();
+              if (i % 2 === 0) drawArrowHead(nx[0], nx[1], ang, 8 + ph.force * 1.5, color);
+              ctx.restore();
+            }
+          };
+
+          if (ph.nasal) {
+            // 비강 경로 (연구개 하강 → 콧속 → 콧구멍 밖으로)
+            const outNose = [nostril[0] - rect.w * 0.1, nostril[1] + rect.h * 0.02];
+            drawFlowStream(larynx, phMid, nasoph, nasalMid, 8, colorNasal, 0.9, outNose);
+          } else if (released) {
+            // 구강 경로 (후두 → 인두 → 경구개/잇몸 → 입술 밖으로)
+            const outMouth = [lips[0] - rect.w * (0.09 + ph.force * 0.04), lips[1] + rect.h * 0.01];
+            drawFlowStream(larynx, phMid, hardPal, alv, 9, colorMain, ph.force, outMouth);
+          } else {
+            // 폐쇄 시 압력 축적 표시
+            const spotMap = { lips, alveolar: alv, palatal: hardPal, velar: velum, glottal: larynx };
+            const s = spotMap[ph.constriction] || lips;
+            const pulse = 0.5 + 0.5 * Math.sin(phase * 12);
+            ctx.fillStyle = `rgba(251, 113, 133, ${(0.3 + pulse * 0.4).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(s[0], s[1], 11 + pulse * 7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        /* 10) 해부 명칭 가이드선 & 핵심 조음점 */
+        if (state.showGuides) {
+          const spotMap = { lips, alveolar: alv, palatal: hardPal, velar: velum, glottal: larynx };
+          if (ph.constriction !== "none" && spotMap[ph.constriction]) {
+            const sp = spotMap[ph.constriction];
+            ctx.save();
+            ctx.strokeStyle = "#fb7185";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(sp[0], sp[1], 11 + Math.sin(phase * 6) * 2.5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          drawLabel(rect.x + rect.w * 0.14, nostril[1] - 28, nostril[0], nostril[1], "비강 · 콧구멍", true);
+          drawLabel(rect.x + rect.w * 0.14, alv[1] - 8, alv[0], alv[1], "윗잇몸 (치조)", true);
+          drawLabel(rect.x + rect.w * 0.14, lips[1] + 24, lips[0], lips[1], "입술 (양순)", true);
+          drawLabel(rect.x + rect.w * 0.72, hardPal[1] - 42, hardPal[0], hardPal[1], "경구개 (센입천장)", false);
+          drawLabel(rect.x + rect.w * 0.72, velum[1] - 12, velum[0], velum[1], ph.nasal ? "연구개 (열림)" : "연구개 (닫힘)", false);
+          drawLabel(rect.x + rect.w * 0.72, phMid[1] + 4, phMid[0], phMid[1], "인두 기도", false);
+          drawLabel(rect.x + rect.w * 0.72, larynx[1] + 6, larynx[0], larynx[1], ph.isVoiced ? "성대 (진동 중)" : "성대 (후두)", false);
+        }
+      }
+
+      /* ── 정면 그리기 (실사/X선일 때 입술/치아/혀 벡터 숨김) ── */
+      function drawFrontView(cw, ch, rect, ph, phase, hasCustom, preset, cal) {
+        const mouth = mapPt(preset.mouth, rect, cal);
+        const nosL = mapPt(preset.nostrilL, rect, cal);
+        const nosR = mapPt(preset.nostrilR, rect, cal);
+        const larynx = mapPt(preset.larynx, rect, cal);
+
+        /* 입술 / 치아 / 혀 (조음 상태 연동) — 실제 사진/X선 미연결 시에만 그림 */
+        if (!hasCustom) {
+          ctx.save();
+          ctx.fillStyle = state.mode === "xray" ? "#0b111c" : "#111b2c";
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.beginPath();
+          ctx.ellipse(rect.x + 0.5 * rect.w, rect.y + 0.45 * rect.h, preset.jawW * rect.w, rect.h * 0.34, 0, 0, Math.PI * 2);
+          ctx.fillStyle = state.mode === "xray" ? "rgba(210, 224, 240, 0.14)" : "rgba(220, 178, 150, 0.16)";
+          ctx.strokeStyle = state.mode === "xray" ? "rgba(226, 232, 240, 0.45)" : "rgba(235, 198, 170, 0.4)";
+          ctx.lineWidth = 2;
+          ctx.fill();
+          ctx.stroke();
+
+          const mw = (0.068 - ph.round * 0.028) * rect.w;
+          const mh = (0.008 + ph.open * 0.036) * rect.h;
+          ctx.fillStyle = "#1f0d14";
+          ctx.strokeStyle = "#fb7185";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.ellipse(mouth[0], mouth[1], mw, Math.max(2, mh), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          if (mh > 8) {
+            ctx.fillStyle = "#f8fafc";
+            ctx.fillRect(mouth[0] - mw * 0.65, mouth[1] - mh * 0.85, mw * 1.3, 6);
+            ctx.fillStyle = "rgba(251, 113, 133, 0.85)";
+            ctx.beginPath();
+            ctx.ellipse(mouth[0], mouth[1] + mh * 0.55, mw * 0.55, mh * 0.35, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        /* 성대 진동 링 (실제 목/기도 중앙 위치) */
+        if (state.showVoice) {
+          if (ph.isVoiced) {
+            for (let i = 0; i < 3; i++) {
+              const r = 10 + ((phase * 22 + i * 11) % 30);
+              const a = Math.max(0, 1 - r / 38) * 0.72;
+              ctx.strokeStyle = `rgba(251, 146, 60, ${a.toFixed(3)})`;
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              ctx.arc(larynx[0], larynx[1], r, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+          ctx.fillStyle = ph.isVoiced ? "#fb923c" : "rgba(148, 163, 184, 0.6)";
+          ctx.beginPath();
+          ctx.arc(larynx[0], larynx[1], 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        /* 기류 표시 (비음은 양 콧구멍, 구강음은 입 중앙 방출 링) */
+        if (state.showAirflow) {
+          if (ph.nasal) {
+            [nosL, nosR].forEach((np) => {
+              const r = 6 + ((phase * 18) % 20);
+              ctx.strokeStyle = `rgba(52, 211, 153, ${Math.max(0, 1 - r / 26).toFixed(3)})`;
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.arc(np[0], np[1], r, 0, Math.PI * 2);
+              ctx.stroke();
+            });
+          } else {
+            const maxR = 14 + ph.force * 18;
+            const r = 6 + ((phase * 18 * ph.force) % maxR);
+            ctx.strokeStyle = ph.isVoiced
+              ? `rgba(251, 146, 60, ${Math.max(0, 1 - r / maxR).toFixed(3)})`
+              : `rgba(56, 189, 248, ${Math.max(0, 1 - r / maxR).toFixed(3)})`;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.ellipse(mouth[0], mouth[1], r * (1.25 - ph.round * 0.4), r * 0.72, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        if (state.showGuides) {
+          drawLabel(rect.x + rect.w * 0.74, nosR[1] - 12, nosR[0], nosR[1], ph.nasal ? "비강 출구 (열림)" : "비강 (콧구멍)", false);
+          drawLabel(rect.x + rect.w * 0.74, mouth[1] + 6, mouth[0] + 18, mouth[1], ph.round > 0.6 ? "입술 (원순)" : "입술 (평순)", false);
+          drawLabel(rect.x + rect.w * 0.74, larynx[1] + 4, larynx[0], larynx[1], ph.isVoiced ? "성대 (진동 중)" : "성대 (후두)", false);
+        }
+      }
+
+      /* ── 메인 루프 ── */
+      let lastTime = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        if (state.playing) state.phase += dt * 2.3 * state.speed;
+
+        const box = el.wrap.getBoundingClientRect();
+        const cw = box.width, ch = box.height;
+        ctx.clearRect(0, 0, cw, ch);
+
+        const key = currentSlotKey();
+        const preset = PRESETS[key];
+        const cal = getCalibration(key);
+        const ph = PHONEMES[state.phonemeIdx];
+        const rect = getContainRect(cw, ch, currentImgLoaded);
+
+        if (state.view === "side") {
+          drawSideView(cw, ch, rect, ph, state.phase, currentImgLoaded, preset, cal);
+        } else {
+          drawFrontView(cw, ch, rect, ph, state.phase, currentImgLoaded, preset, cal);
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      /* 초기 실행 */
+      buildPhonemeUI();
+      selectPhoneme(0);
+      syncToggleButtons();
+      renderSlotList();
+      applyCurrentImage();
+      resizeCanvas();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
